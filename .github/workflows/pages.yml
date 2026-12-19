@@ -1,1 +1,67 @@
+name: Deploy 3D gallery to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Mirror static gallery files
+        run: |
+          set -euo pipefail
+          SRC="https://midnight-study-3d.app.workbuddy.host"
+          CODE="QL6KIE65DE"
+          OUT="site"
+          mkdir -p "$OUT"
+          for p in \
+            index.html \
+            assets/study_room.glb \
+            vendor/three.module.min.js \
+            vendor/jsm/controls/OrbitControls.js \
+            vendor/jsm/loaders/GLTFLoader.js \
+            vendor/jsm/utils/BufferGeometryUtils.js \
+            vendor/jsm/environments/RoomEnvironment.js ; do
+            mkdir -p "$OUT/$(dirname "$p")"
+            curl -fsSL --retry 3 --retry-delay 2 -o "$OUT/$p" "$SRC/$p?sharecode=$CODE"
+          done
+          test "$(stat -c%s "$OUT/assets/study_room.glb")" = "9822344"
+          head -c 4 "$OUT/assets/study_room.glb" | grep -q glTF
+          touch "$OUT/.nojekyll"
+          find "$OUT" -type f -exec ls -la {} \;
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
